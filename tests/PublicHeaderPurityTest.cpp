@@ -34,9 +34,9 @@
 TEST(PublicHeaderHygieneTest, ZeroThirdPartyAndPlatformMacroLeakage)
 {
     Hes::Delta::Detail::requireMatchingFeatureSetSymbol();
-    EXPECT_EQ(Hes::Delta::versionMajor(), 0u);
-    EXPECT_EQ(Hes::Delta::versionMinor(), 3u);
-    EXPECT_EQ(Hes::Delta::versionString(), "0.3.0");
+    EXPECT_EQ(Hes::Delta::versionMajor(), 1u);
+    EXPECT_EQ(Hes::Delta::versionMinor(), 0u);
+    EXPECT_EQ(Hes::Delta::versionString(), "1.0.0");
     EXPECT_TRUE(Hes::Delta::Format::usesZstd(Hes::Delta::Format::PatchFormat::HDiffDirZstd));
     EXPECT_TRUE(Hes::Delta::Format::usesLzma2(Hes::Delta::Format::PatchFormat::HDiffDirLzma2));
     EXPECT_FALSE(Hes::Delta::Format::usesLzma2(Hes::Delta::Format::PatchFormat::HDiffDirZstd));

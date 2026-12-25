@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(HesDelta
-    VERSION 0.3.0
+    VERSION 1.0.0
     DESCRIPTION "HesOrg Cross-Platform C++23 Binary & Directory Delta Engine (Zero Qt, HDiffPatch + Zstd + optional LZMA2)"
     LANGUAGES C CXX
 )

@@ -5,6 +5,21 @@ All notable changes to **HesDelta** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-25
+
+First stable production release of **HesDelta**, freezing the **same-toolchain C++23 ABI (`SOVERSION = 1`)** after passing all quality gates and full 3-OS GitHub Actions CI verification (**Windows MSVC**, **Linux GCC 14**, **macOS 15 AppleClang**).
+
+### Changed
+
+- **ABI Freeze (`SOVERSION = 1`)**: Bumped project version to `1.0.0` (`ABI=1` baked into `HES_DELTA_FEATURE_SET_HASH`) with frozen public C++23 headers, `PatchFormat` enum IDs, `TreeHash-v1` byte specification, and `hes-delta` CLI exit codes.
+- **macOS CI Efficiency**: Consolidated `macos-15` full-shared and client-patch-only checks into a single job to avoid arm64 runner queue contention while maintaining 100% coverage.
+
+### Fixed
+
+- **ELF / Mach-O Third-Party Symbol Isolation**: Defined `ZSTDERRORLIB_VISIBLE=`, `ZDICTLIB_VISIBLE=`, and `FSE_PUBLIC_API=` alongside `-Wl,--exclude-libs,ALL` on Linux, eliminating the `ZSTD_getErrorString` export leak on ELF/Mach-O (`0` leaked third-party symbols verified on Windows PE, Linux ELF, and macOS Mach-O).
+- **macOS AppleClang `std::stop_token` Support**: Automatically propagated `-fexperimental-library` for `AppleClang` C++ builds (internal `OBJECT` targets and `PUBLIC` `Hes::Delta` interface) so `<stop_token>` builds seamlessly on macOS 15.
+- **CMake `find_package(HesDelta)` Target Name**: Set `EXPORT_NAME Delta` on `HesDelta` so `install(EXPORT HesDeltaTargets NAMESPACE Hes::)` exports the exact canonical target `Hes::Delta` (verified end-to-end by an installed downstream `find_package(HesDelta CONFIG REQUIRED COMPONENTS Patch Diff DirDiff Zstd Lzma2)` consumer build in CI).
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

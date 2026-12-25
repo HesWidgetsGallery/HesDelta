@@ -78,9 +78,9 @@ std::vector<std::uint8_t> makeRealisticBinary(std::size_t sizeBytes, std::uint32
 TEST(CoreAndVersionTest, VersionAndFeatureSetHashGate)
 {
     Detail::requireMatchingFeatureSetSymbol();
-    EXPECT_EQ(versionMajor(), 0u);
-    EXPECT_EQ(versionMinor(), 3u);
-    EXPECT_EQ(versionString(), "0.3.0");
+    EXPECT_EQ(versionMajor(), 1u);
+    EXPECT_EQ(versionMinor(), 0u);
+    EXPECT_EQ(versionString(), "1.0.0");
     EXPECT_NE(featureSetHash(), 0ull);
     EXPECT_EQ(featureSetHash(), HES_DELTA_FEATURE_SET_HASH);
 

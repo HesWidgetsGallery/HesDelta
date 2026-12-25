@@ -231,7 +231,7 @@ jobs:
           int main() {
               Hes::Delta::Detail::requireMatchingFeatureSetSymbol();
               std::cout << "Consumed HesDelta v" << Hes::Delta::versionString() << "\n";
-              return (Hes::Delta::versionMinor() == 3) ? 0 : 1;
+              return (Hes::Delta::versionMajor() == 1 && Hes::Delta::versionMinor() == 0) ? 0 : 1;
           }
           EOF
           cmake -S consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH="${PREFIX}"
@@ -288,12 +288,8 @@ jobs:
             ctest --test-dir build/ci-asan --output-on-failure --timeout 180
 
   macos-clang:
-    name: macOS AppleClang (${{ matrix.mode }})
+    name: macOS AppleClang (full-shared + client-patch-only)
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [ full-shared, client-patch-only ]
 
     steps:
       - name: Install Ninja
@@ -314,7 +310,6 @@ jobs:
           token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
 
       - name: Build, Test & Symbol Hygiene (full-shared)
-        if: matrix.mode == 'full-shared'
         working-directory: HesDelta
         run: |
           cmake -S . -B build/ci-full -G Ninja \
@@ -339,7 +334,6 @@ jobs:
           echo "PASS: 0 third-party symbols leaked in libHesDelta.dylib!"
 
       - name: Build & Symbol Hygiene (client-patch-only)
-        if: matrix.mode == 'client-patch-only'
         working-directory: HesDelta
         run: |
           cmake -S . -B build/ci-slim -G Ninja \
