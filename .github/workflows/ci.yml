@@ -26,22 +26,13 @@ jobs:
         with:
           path: HesDelta
 
-      - name: Checkout sibling HesSecurity (SSH key)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+      - name: Checkout sibling HesSecurity
         uses: actions/checkout@v4
         with:
           repository: HesWidgetsGallery/HesSecurity
           path: HesSecurity
           submodules: recursive
           ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
-
-      - name: Checkout sibling HesSecurity (Token)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
-        uses: actions/checkout@v4
-        with:
-          repository: HesWidgetsGallery/HesSecurity
-          path: HesSecurity
-          submodules: recursive
           token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
 
       - name: Configure, Build, Test & Symbol Hygiene (full-shared)
@@ -169,22 +160,13 @@ jobs:
         with:
           path: HesDelta
 
-      - name: Checkout sibling HesSecurity (SSH key)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+      - name: Checkout sibling HesSecurity
         uses: actions/checkout@v4
         with:
           repository: HesWidgetsGallery/HesSecurity
           path: HesSecurity
           submodules: recursive
           ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
-
-      - name: Checkout sibling HesSecurity (Token)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
-        uses: actions/checkout@v4
-        with:
-          repository: HesWidgetsGallery/HesSecurity
-          path: HesSecurity
-          submodules: recursive
           token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
 
       - name: Full Shared + Symbol Hygiene + Install & find_package Consumer Test
@@ -321,22 +303,13 @@ jobs:
         with:
           path: HesDelta
 
-      - name: Checkout sibling HesSecurity (SSH key)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+      - name: Checkout sibling HesSecurity
         uses: actions/checkout@v4
         with:
           repository: HesWidgetsGallery/HesSecurity
           path: HesSecurity
           submodules: recursive
           ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
-
-      - name: Checkout sibling HesSecurity (Token)
-        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
-        uses: actions/checkout@v4
-        with:
-          repository: HesWidgetsGallery/HesSecurity
-          path: HesSecurity
-          submodules: recursive
           token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
 
       - name: Build, Test & Symbol Hygiene (full-shared)
