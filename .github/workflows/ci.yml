@@ -144,16 +144,17 @@ jobs:
             cc: gcc-14
             cxx: g++-14
             mode: client-patch-only
-          - compiler: clang
-            cc: clang-18
-            cxx: clang++-18
+          - compiler: gcc
+            cc: gcc-14
+            cxx: g++-14
             mode: asan-ubsan
 
     steps:
       - name: Install toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build cmake perl g++-14 ${{ matrix.cc }} ${{ matrix.cxx }}
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build cmake perl ${{ matrix.cc }} ${{ matrix.cxx }}
 
       - name: Checkout HesDelta
         uses: actions/checkout@v4
@@ -264,7 +265,7 @@ jobs:
           fi
           echo "PASS: 0 third-party symbols leaked in slim libHesDelta.so!"
 
-      - name: Clang ASan + UBSan Full Stress & Fuzz Suite
+      - name: GCC 14 ASan + UBSan Full Stress & Fuzz Suite
         if: matrix.mode == 'asan-ubsan'
         working-directory: HesDelta
         env:

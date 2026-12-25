@@ -352,6 +352,7 @@ add_library(Hes::Delta ALIAS HesDelta)
 
 target_compile_features(HesDelta PUBLIC cxx_std_23)
 set_target_properties(HesDelta PROPERTIES
+    EXPORT_NAME Delta
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}
     CXX_STANDARD 23
