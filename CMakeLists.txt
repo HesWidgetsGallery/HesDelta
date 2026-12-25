@@ -78,6 +78,9 @@ function(hes_delta_add_layer_object target_name)
         endif()
     else()
         target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic)
+        if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(${target_name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>)
+        endif()
         if(HES_DELTA_ENABLE_SANITIZERS)
             target_compile_options(${target_name} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         endif()
@@ -128,6 +131,11 @@ if(HES_DELTA_WITH_ZSTD)
     target_compile_definitions(hes_delta_zstd_obj PRIVATE
         ZSTDLIB_VISIBLE=
         ZSTDLIB_VISIBILITY=
+        ZSTDERRORLIB_VISIBLE=
+        ZSTDERRORLIB_VISIBILITY=
+        ZDICTLIB_VISIBLE=
+        ZDICTLIB_VISIBILITY=
+        FSE_PUBLIC_API=
         ZSTD_DLL_EXPORT=0
         ZSTD_DISABLE_ASM=1
         ZSTD_LEGACY_SUPPORT=0
@@ -287,6 +295,11 @@ if(HES_DELTA_WITH_PATCH OR HES_DELTA_WITH_DIFF)
             ${_hdp_common_defs}
             $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTDLIB_VISIBLE=>
             $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTDLIB_VISIBILITY=>
+            $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTDERRORLIB_VISIBLE=>
+            $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTDERRORLIB_VISIBILITY=>
+            $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZDICTLIB_VISIBLE=>
+            $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZDICTLIB_VISIBILITY=>
+            $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:FSE_PUBLIC_API=>
             $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTD_DLL_EXPORT=0>
         LINK_DEPS
             Hes::Security
@@ -370,6 +383,25 @@ target_link_libraries(HesDelta
     PUBLIC
         Hes::Security
 )
+if(APPLE)
+    set_target_properties(HesDelta PROPERTIES
+        MACOSX_RPATH ON
+        INSTALL_RPATH "@loader_path"
+    )
+    target_compile_options(HesDelta PUBLIC
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:AppleClang>>:-fexperimental-library>
+    )
+    target_link_options(HesDelta PUBLIC
+        $<$<CXX_COMPILER_ID:AppleClang>:-fexperimental-library>
+    )
+elseif(UNIX)
+    set_target_properties(HesDelta PROPERTIES
+        INSTALL_RPATH "\$ORIGIN"
+    )
+    if(BUILD_SHARED_LIBS)
+        target_link_options(HesDelta PRIVATE -Wl,--exclude-libs,ALL)
+    endif()
+endif()
 if(NOT WIN32)
     find_package(Threads REQUIRED)
     target_link_libraries(HesDelta PRIVATE Threads::Threads)

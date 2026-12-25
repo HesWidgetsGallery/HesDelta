@@ -153,7 +153,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build cmake perl ${{ matrix.cc }} ${{ matrix.cxx }}
+          sudo apt-get install -y ninja-build cmake perl g++-14 ${{ matrix.cc }} ${{ matrix.cxx }}
 
       - name: Checkout HesDelta
         uses: actions/checkout@v4
