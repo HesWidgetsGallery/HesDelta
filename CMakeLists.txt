@@ -6,6 +6,11 @@ project(HesDelta
     LANGUAGES C CXX
 )
 
+# Pure C++23 zero-Qt library: never inherit Qt AUTOMOC/AUTOUIC/AUTORCC from parent superprojects.
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
