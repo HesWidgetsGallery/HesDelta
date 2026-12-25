@@ -6,6 +6,7 @@
 #include <Hes/Delta/Safety/PathSanitizer.h>
 #include <Hes/Delta/Safety/TreeHasher.h>
 
+#include "Internal/Compression/Lzma2Plugin.h"
 #include "Internal/Compression/ZstdPlugin.h"
 #include "Internal/Stream/SafeFileStream.h"
 
@@ -459,10 +460,11 @@ Result<ApplyStats> PatchApplier::apply(
             return std::unexpected(makeError(ErrorCode::FeatureDisabled, "Zstd support is disabled in this HesDelta build"));
 #endif
         }
-        else if (info.format == Format::PatchFormat::HDiffDirLzma2 ||
-                 info.format == Format::PatchFormat::HDiffFileLzma2)
+        else if (Format::usesLzma2(info.format))
         {
+#if !HES_DELTA_HAS_LZMA2
             return std::unexpected(makeError(ErrorCode::FeatureDisabled, "LZMA2 support is disabled in this HesDelta build"));
+#endif
         }
 
         // 3. Disk space pre-check (expectedNewTotalBytes + 10% headroom)
@@ -478,9 +480,14 @@ Result<ApplyStats> PatchApplier::apply(
             }
         }
 
+        const std::size_t cacheBudget = clampCacheBudget(options.limits.maxCacheMemoryBytes);
+
         // Prepare per-session decompress plugin
 #if HES_DELTA_HAS_ZSTD
         Internal::ZstdDecompressPlugin zstdPlugin;
+#endif
+#if HES_DELTA_HAS_LZMA2
+        Internal::Lzma2DecompressPlugin lzma2Plugin(cacheBudget);
 #endif
         hpatch_TDecompress* decompressPlugin = nullptr;
         if (Format::usesZstd(info.format))
@@ -489,8 +496,12 @@ Result<ApplyStats> PatchApplier::apply(
             decompressPlugin = &zstdPlugin.plugin;
 #endif
         }
-
-        const std::size_t cacheBudget = clampCacheBudget(options.limits.maxCacheMemoryBytes);
+        else if (Format::usesLzma2(info.format))
+        {
+#if HES_DELTA_HAS_LZMA2
+            decompressPlugin = &lzma2Plugin.plugin;
+#endif
+        }
 
         // =====================================================================
         // Directory Patch Path (hdiff-dir-zstd / hdiff-dir-raw)

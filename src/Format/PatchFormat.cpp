@@ -51,4 +51,10 @@ bool usesZstd(PatchFormat format) noexcept
            format == PatchFormat::HDiffFileZstd;
 }
 
+bool usesLzma2(PatchFormat format) noexcept
+{
+    return format == PatchFormat::HDiffDirLzma2 ||
+           format == PatchFormat::HDiffFileLzma2;
+}
+
 } // namespace Hes::Delta::Format

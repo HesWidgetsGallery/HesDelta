@@ -16,8 +16,6 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include <cstdio>
 #endif
 
 namespace Hes::Delta::Internal
@@ -63,7 +61,7 @@ private:
 #ifdef _WIN32
     HANDLE m_handle{INVALID_HANDLE_VALUE};
 #else
-    std::FILE* m_file{nullptr};
+    int m_fd{-1};
 #endif
 };
 
@@ -116,7 +114,7 @@ private:
 #ifdef _WIN32
     HANDLE m_handle{INVALID_HANDLE_VALUE};
 #else
-    std::FILE* m_file{nullptr};
+    int m_fd{-1};
 #endif
 };
 

@@ -2,7 +2,7 @@
 
 **HesDelta** 是 HesOrg 的跨平台 C++23 二进制与目录增量差分基础库（Hes Delta Foundation Library）：**纯 C++23、零 Qt 依赖、零 Boost 依赖、单一物理库（编译期 `HES_DELTA_WITH_*` 裁剪）、PImpl 全隔离（隐藏内嵌 HDiffPatch 与压缩插件符号）、直连 `Hes::Security`（仅复用 `Hash` 组件）、统一 `Result<T>` 无异常错误模型**。
 
-设计文档按职责拆分至 [Docs/](Docs/) 目录，本文件为总索引与核心决策基线。`v0.2.0` 完整差分引擎（Core / Safety / TreeHash-v1 / Zstd / HDiffPatch Dir & File Diff+Patch / `hes-delta` CLI / GoogleTest / `HesUpdater` Phase 2 对接）现已落地并通过全部验证门槛。
+设计文档按职责拆分至 [Docs/](Docs/) 目录，本文件为总索引与核心决策基线。`v0.3.0` 完整差分引擎（Core / Safety / TreeHash-v1 / Zstd / 可选 LZMA2 / HDiffPatch Dir & File Diff+Patch / `hes-delta` CLI / 公共头文件洁净门禁 / 240 组 Fuzz + ASan 压测 / 跨平台 GitHub Actions CI / `HesUpdater` Phase 2 对接）现已落地。
 
 ---
 

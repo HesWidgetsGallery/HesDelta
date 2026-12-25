@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(HesDelta
-    VERSION 0.2.0
-    DESCRIPTION "HesOrg Cross-Platform C++23 Binary & Directory Delta Engine (Zero Qt, HDiffPatch + Zstd)"
+    VERSION 0.3.0
+    DESCRIPTION "HesOrg Cross-Platform C++23 Binary & Directory Delta Engine (Zero Qt, HDiffPatch + Zstd + optional LZMA2)"
     LANGUAGES C CXX
 )
 
@@ -139,10 +139,51 @@ if(HES_DELTA_WITH_ZSTD)
     )
     if(MSVC)
         target_compile_options(hes_delta_zstd_obj PRIVATE /W0 /utf-8)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_zstd_obj PRIVATE /fsanitize=address)
+        endif()
     else()
         target_compile_options(hes_delta_zstd_obj PRIVATE -w)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_zstd_obj PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        endif()
     endif()
     list(APPEND _hes_delta_all_objects $<TARGET_OBJECTS:hes_delta_zstd_obj>)
+endif()
+
+# ---------------------------------------------------------------------------
+# Third-Party Hidden Static Objects: LZMA2 (optional v0.3.0, 0 exported symbols)
+# ---------------------------------------------------------------------------
+if(HES_DELTA_WITH_LZMA2)
+    add_library(hes_delta_lzma_obj OBJECT ${HES_DELTA_LZMA_SOURCES})
+    set_target_properties(hes_delta_lzma_obj PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+        C_VISIBILITY_PRESET hidden
+        POSITION_INDEPENDENT_CODE ON
+        VS_GLOBAL_VcpkgEnabled false
+        VS_GLOBAL_VcpkgApplocalDeps false
+    )
+    target_compile_definitions(hes_delta_lzma_obj PRIVATE
+        _7ZIP_ST=0
+        $<$<BOOL:${MSVC}>:_CRT_SECURE_NO_WARNINGS>
+        $<$<NOT:$<BOOL:${HES_DELTA_WITH_DIFF}>>:Z7_ST>
+    )
+    target_include_directories(hes_delta_lzma_obj PRIVATE
+        "${HES_DELTA_LZMA_INCLUDE_DIR}"
+    )
+    if(MSVC)
+        target_compile_options(hes_delta_lzma_obj PRIVATE /W0 /utf-8)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_lzma_obj PRIVATE /fsanitize=address)
+        endif()
+    else()
+        target_compile_options(hes_delta_lzma_obj PRIVATE -w)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_lzma_obj PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        endif()
+    endif()
+    list(APPEND _hes_delta_all_objects $<TARGET_OBJECTS:hes_delta_lzma_obj>)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -177,8 +218,14 @@ if(HES_DELTA_WITH_PATCH OR HES_DELTA_WITH_DIFF)
     target_compile_definitions(hes_delta_hpatch_obj PRIVATE ${_hdp_common_defs})
     if(MSVC)
         target_compile_options(hes_delta_hpatch_obj PRIVATE /W0 /utf-8)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_hpatch_obj PRIVATE /fsanitize=address)
+        endif()
     else()
         target_compile_options(hes_delta_hpatch_obj PRIVATE -w)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_hpatch_obj PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        endif()
     endif()
     list(APPEND _hes_delta_all_objects $<TARGET_OBJECTS:hes_delta_hpatch_obj>)
 endif()
@@ -211,23 +258,31 @@ if(HES_DELTA_WITH_DIFF)
     target_compile_definitions(hes_delta_hdiff_obj PRIVATE ${_hdp_common_defs})
     if(MSVC)
         target_compile_options(hes_delta_hdiff_obj PRIVATE /W0 /utf-8)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_hdiff_obj PRIVATE /fsanitize=address)
+        endif()
     else()
         target_compile_options(hes_delta_hdiff_obj PRIVATE -w)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes_delta_hdiff_obj PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        endif()
     endif()
     list(APPEND _hes_delta_all_objects $<TARGET_OBJECTS:hes_delta_hdiff_obj>)
 endif()
 
 # ---------------------------------------------------------------------------
-# Layer 3: Internal Compression Plugins + Safe Streams (Zstd / Raw)
+# Layer 3: Internal Compression Plugins + Safe Streams (Zstd / LZMA2 / Raw)
 # ---------------------------------------------------------------------------
 if(HES_DELTA_WITH_PATCH OR HES_DELTA_WITH_DIFF)
     hes_delta_add_layer_object(hes_delta_internal_obj
         SOURCES
             src/Internal/Compression/ZstdPlugin.cpp
+            src/Internal/Compression/Lzma2Plugin.cpp
             src/Internal/Stream/SafeFileStream.cpp
         PRIVATE_DIRS
             "${HES_DELTA_HDIFFPATCH_DIR}"
             "${HES_DELTA_ZSTD_INCLUDE_DIR}"
+            "${HES_DELTA_LZMA_INCLUDE_DIR}"
         PRIVATE_DEFS
             ${_hdp_common_defs}
             $<$<BOOL:${HES_DELTA_WITH_ZSTD}>:ZSTDLIB_VISIBLE=>
@@ -315,6 +370,13 @@ target_link_libraries(HesDelta
     PUBLIC
         Hes::Security
 )
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(HesDelta PRIVATE Threads::Threads)
+endif()
+if(HES_DELTA_ENABLE_SANITIZERS AND NOT MSVC)
+    target_link_options(HesDelta PUBLIC -fsanitize=address,undefined)
+endif()
 
 # ---------------------------------------------------------------------------
 # Optional Standalone Offline CLI: hes-delta (Docs/06)
@@ -334,8 +396,15 @@ if(HES_DELTA_BUILD_CLI)
     if(MSVC)
         target_compile_options(hes-delta PRIVATE /utf-8 /W4 /permissive- /Zc:__cplusplus)
         target_compile_definitions(hes-delta PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes-delta PRIVATE /fsanitize=address)
+        endif()
     else()
         target_compile_options(hes-delta PRIVATE -Wall -Wextra -Wpedantic)
+        if(HES_DELTA_ENABLE_SANITIZERS)
+            target_compile_options(hes-delta PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+            target_link_options(hes-delta PRIVATE -fsanitize=address,undefined)
+        endif()
     endif()
     target_link_libraries(hes-delta PRIVATE Hes::Delta Hes::Security)
     hes_delta_stage_runtime_dlls(hes-delta)

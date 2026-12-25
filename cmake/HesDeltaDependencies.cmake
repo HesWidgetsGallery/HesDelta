@@ -137,6 +137,39 @@ if(HES_DELTA_WITH_ZSTD)
 endif()
 
 # ---------------------------------------------------------------------------
+# 3b. Vendored trimmed LZMA SDK (optional v0.3.0, strictly PRIVATE, hidden)
+#     Client Patch-only builds omit Lzma2Enc / LzmaEnc / LzFind / MtCoder!
+# ---------------------------------------------------------------------------
+set(HES_DELTA_LZMA_INCLUDE_DIR "")
+set(HES_DELTA_LZMA_SOURCES "")
+if(HES_DELTA_WITH_LZMA2)
+    set(_hes_delta_lzma_c "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lzma/C")
+    if(NOT EXISTS "${_hes_delta_lzma_c}/Lzma2Dec.c")
+        message(FATAL_ERROR "HesDelta: vendored LZMA SDK sources missing at '${_hes_delta_lzma_c}'")
+    endif()
+    set(HES_DELTA_LZMA_INCLUDE_DIR "${_hes_delta_lzma_c}")
+    set(HES_DELTA_LZMA_SOURCES
+        "${_hes_delta_lzma_c}/CpuArch.c"
+        "${_hes_delta_lzma_c}/LzmaDec.c"
+        "${_hes_delta_lzma_c}/Lzma2Dec.c"
+    )
+    if(HES_DELTA_WITH_DIFF)
+        list(APPEND HES_DELTA_LZMA_SOURCES
+            "${_hes_delta_lzma_c}/7zStream.c"
+            "${_hes_delta_lzma_c}/Alloc.c"
+            "${_hes_delta_lzma_c}/LzFind.c"
+            "${_hes_delta_lzma_c}/LzFindMt.c"
+            "${_hes_delta_lzma_c}/LzFindOpt.c"
+            "${_hes_delta_lzma_c}/LzmaEnc.c"
+            "${_hes_delta_lzma_c}/Lzma2Enc.c"
+            "${_hes_delta_lzma_c}/MtCoder.c"
+            "${_hes_delta_lzma_c}/MtDec.c"
+            "${_hes_delta_lzma_c}/Threads.c"
+        )
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # 4. GoogleTest (only when HES_DELTA_BUILD_TESTS=ON)
 # ---------------------------------------------------------------------------
 if(HES_DELTA_BUILD_TESTS)
@@ -183,6 +216,13 @@ if(HES_DELTA_BUILD_TESTS)
                 VS_GLOBAL_VcpkgEnabled false
                 VS_GLOBAL_VcpkgApplocalDeps false
             )
+            if(HES_DELTA_ENABLE_SANITIZERS)
+                if(MSVC)
+                    target_compile_options(${_gt} PRIVATE /fsanitize=address)
+                else()
+                    target_compile_options(${_gt} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+                endif()
+            endif()
         endif()
     endforeach()
 endif()
@@ -217,6 +257,17 @@ function(hes_delta_stage_runtime_dlls target_name)
             add_custom_command(TARGET ${target_name} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${HES_DELTA_OPENSSL_CRYPTO_DLL}"
+                    "$<TARGET_FILE_DIR:${target_name}>"
+            )
+        endif()
+    endif()
+    if(MSVC AND HES_DELTA_ENABLE_SANITIZERS)
+        get_filename_component(_hes_msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        set(_hes_asan_dll "${_hes_msvc_bin_dir}/clang_rt.asan_dynamic-x86_64.dll")
+        if(EXISTS "${_hes_asan_dll}")
+            add_custom_command(TARGET ${target_name} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${_hes_asan_dll}"
                     "$<TARGET_FILE_DIR:${target_name}>"
             )
         endif()

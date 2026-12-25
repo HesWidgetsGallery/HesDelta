@@ -1,0 +1,389 @@
+name: HesDelta CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-msvc:
+    name: Windows MSVC (${{ matrix.mode }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ full-shared, client-patch-only, static, asan ]
+
+    steps:
+      - name: Checkout HesDelta
+        uses: actions/checkout@v4
+        with:
+          path: HesDelta
+
+      - name: Checkout sibling HesSecurity (SSH key)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
+
+      - name: Checkout sibling HesSecurity (Token)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
+
+      - name: Configure, Build, Test & Symbol Hygiene (full-shared)
+        if: matrix.mode == 'full-shared'
+        shell: pwsh
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-full -A x64 `
+            -DBUILD_SHARED_LIBS=ON `
+            -DHES_DELTA_WITH_PATCH=ON `
+            -DHES_DELTA_WITH_DIFF=ON `
+            -DHES_DELTA_WITH_DIR_DIFF=ON `
+            -DHES_DELTA_WITH_ZSTD=ON `
+            -DHES_DELTA_WITH_LZMA2=ON `
+            -DHES_DELTA_BUILD_CLI=ON `
+            -DHES_DELTA_BUILD_TESTS=ON
+          cmake --build build/ci-full --config RelWithDebInfo --parallel
+          ctest --test-dir build/ci-full -C RelWithDebInfo --output-on-failure
+
+          # Strict whitelist DLL export hygiene check
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } | Select-Object -First 1
+          $exports = & $dumpbin.FullName /EXPORTS build\ci-full\RelWithDebInfo\HesDelta.dll
+          $symLines = $exports | Select-String -Pattern "^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)"
+          $unauthorized = $symLines | Where-Object { $_.Line -notmatch "Delta@Hes@@|hes_delta_abi_features_0x" }
+          Write-Host "Full HesDelta.dll exports: $($symLines.Count), unauthorized: $($unauthorized.Count)"
+          if ($unauthorized.Count -gt 0) {
+            $unauthorized | ForEach-Object { Write-Error "Unauthorized export: $_" }
+            exit 1
+          }
+
+      - name: Configure, Build & Symbol Hygiene (client-patch-only)
+        if: matrix.mode == 'client-patch-only'
+        shell: pwsh
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-slim -A x64 `
+            -DBUILD_SHARED_LIBS=ON `
+            -DHES_DELTA_WITH_PATCH=ON `
+            -DHES_DELTA_WITH_DIFF=OFF `
+            -DHES_DELTA_WITH_DIR_DIFF=ON `
+            -DHES_DELTA_WITH_ZSTD=ON `
+            -DHES_DELTA_WITH_LZMA2=OFF `
+            -DHES_DELTA_BUILD_CLI=OFF `
+            -DHES_DELTA_BUILD_TESTS=OFF
+          cmake --build build/ci-slim --config RelWithDebInfo --parallel
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } | Select-Object -First 1
+          $exports = & $dumpbin.FullName /EXPORTS build\ci-slim\RelWithDebInfo\HesDelta.dll
+          $symLines = $exports | Select-String -Pattern "^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)"
+          $unauthorized = $symLines | Where-Object { $_.Line -notmatch "Delta@Hes@@|hes_delta_abi_features_0x" }
+          Write-Host "Slim HesDelta.dll exports: $($symLines.Count), unauthorized: $($unauthorized.Count)"
+          if ($unauthorized.Count -gt 0) {
+            $unauthorized | ForEach-Object { Write-Error "Unauthorized export: $_" }
+            exit 1
+          }
+
+      - name: Configure, Build & Test (static)
+        if: matrix.mode == 'static'
+        shell: pwsh
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-static -A x64 `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DHES_DELTA_WITH_PATCH=ON `
+            -DHES_DELTA_WITH_DIFF=ON `
+            -DHES_DELTA_WITH_DIR_DIFF=ON `
+            -DHES_DELTA_WITH_ZSTD=ON `
+            -DHES_DELTA_WITH_LZMA2=ON `
+            -DHES_DELTA_BUILD_CLI=ON `
+            -DHES_DELTA_BUILD_TESTS=ON
+          cmake --build build/ci-static --config RelWithDebInfo --parallel
+          ctest --test-dir build/ci-static -C RelWithDebInfo --output-on-failure
+
+      - name: Configure, Build & Test (MSVC ASan)
+        if: matrix.mode == 'asan'
+        shell: pwsh
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-asan -A x64 `
+            -DBUILD_SHARED_LIBS=ON `
+            -DHES_DELTA_WITH_PATCH=ON `
+            -DHES_DELTA_WITH_DIFF=ON `
+            -DHES_DELTA_WITH_DIR_DIFF=ON `
+            -DHES_DELTA_WITH_ZSTD=ON `
+            -DHES_DELTA_WITH_LZMA2=ON `
+            -DHES_DELTA_BUILD_CLI=ON `
+            -DHES_DELTA_BUILD_TESTS=ON `
+            -DHES_DELTA_ENABLE_SANITIZERS=ON
+          cmake --build build/ci-asan --config RelWithDebInfo --parallel
+          $env:ASAN_OPTIONS = "windows_hook_legacy_allocators=0"
+          ctest --test-dir build/ci-asan -C RelWithDebInfo --output-on-failure --timeout 120
+
+  linux-ninja:
+    name: Linux (${{ matrix.compiler }} / ${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc-14
+            cxx: g++-14
+            mode: full-shared-and-install
+          - compiler: gcc
+            cc: gcc-14
+            cxx: g++-14
+            mode: client-patch-only
+          - compiler: clang
+            cc: clang-18
+            cxx: clang++-18
+            mode: asan-ubsan
+
+    steps:
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake perl ${{ matrix.cc }} ${{ matrix.cxx }}
+
+      - name: Checkout HesDelta
+        uses: actions/checkout@v4
+        with:
+          path: HesDelta
+
+      - name: Checkout sibling HesSecurity (SSH key)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
+
+      - name: Checkout sibling HesSecurity (Token)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
+
+      - name: Full Shared + Symbol Hygiene + Install & find_package Consumer Test
+        if: matrix.mode == 'full-shared-and-install'
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          # 1. Install HesSecurity into staging prefix
+          PREFIX="$(pwd)/install-prefix"
+          cmake -S HesSecurity -B build-sec -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+            -DHES_SECURITY_BUILD_TESTS=OFF \
+            -DHES_SECURITY_BUILD_EXAMPLES=OFF \
+            -DHES_SECURITY_INSTALL=ON
+          cmake --build build-sec --parallel
+          cmake --install build-sec
+
+          # 2. Build, test & install HesDelta against installed HesSecurity
+          cmake -S HesDelta -B build-delta -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_PREFIX_PATH="${PREFIX}" \
+            -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+            -DBUILD_SHARED_LIBS=ON \
+            -DHES_DELTA_WITH_PATCH=ON \
+            -DHES_DELTA_WITH_DIFF=ON \
+            -DHES_DELTA_WITH_DIR_DIFF=ON \
+            -DHES_DELTA_WITH_ZSTD=ON \
+            -DHES_DELTA_WITH_LZMA2=ON \
+            -DHES_DELTA_BUILD_CLI=ON \
+            -DHES_DELTA_BUILD_TESTS=ON \
+            -DHES_DELTA_INSTALL=ON
+          cmake --build build-delta --parallel
+          ctest --test-dir build-delta --output-on-failure
+
+          # 3. Verify zero leaked third-party symbols in libHesDelta.so
+          echo "=== Checking libHesDelta.so dynamic exports ==="
+          LEAKED=$(nm -D --defined-only build-delta/libHesDelta.so | awk '{print $3}' | grep -E '^(hpatch_|hdiff_|TDirPatcher_|ZSTD_|FSE_|HUF_|XXH|divsufsort|Lzma|LzFind|MtCoder|CpuArch|g_Alloc)' || true)
+          if [ -n "${LEAKED}" ]; then
+            echo "ERROR: Leaked third-party symbols detected:"
+            echo "${LEAKED}"
+            exit 1
+          fi
+          echo "PASS: 0 third-party symbols leaked in libHesDelta.so!"
+
+          cmake --install build-delta
+
+          # 4. Downstream find_package(HesDelta CONFIG REQUIRED COMPONENTS ...) consumer test
+          mkdir -p consumer
+          cat <<'EOF' > consumer/CMakeLists.txt
+          cmake_minimum_required(VERSION 3.21)
+          project(HesDeltaConsumer LANGUAGES CXX)
+          find_package(HesDelta CONFIG REQUIRED COMPONENTS Patch Diff DirDiff Zstd Lzma2)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE Hes::Delta)
+          EOF
+          cat <<'EOF' > consumer/main.cpp
+          #include <Hes/Delta/Delta.h>
+          #include <iostream>
+          int main() {
+              Hes::Delta::Detail::requireMatchingFeatureSetSymbol();
+              std::cout << "Consumed HesDelta v" << Hes::Delta::versionString() << "\n";
+              return (Hes::Delta::versionMinor() == 3) ? 0 : 1;
+          }
+          EOF
+          cmake -S consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH="${PREFIX}"
+          cmake --build build-consumer --parallel
+          LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${LD_LIBRARY_PATH:-}" ./build-consumer/consumer
+
+      - name: Client Patch-Only Slim Build & Symbol Hygiene
+        if: matrix.mode == 'client-patch-only'
+        working-directory: HesDelta
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build/ci-slim -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_SHARED_LIBS=ON \
+            -DHES_DELTA_WITH_PATCH=ON \
+            -DHES_DELTA_WITH_DIFF=OFF \
+            -DHES_DELTA_WITH_DIR_DIFF=ON \
+            -DHES_DELTA_WITH_ZSTD=ON \
+            -DHES_DELTA_WITH_LZMA2=OFF \
+            -DHES_DELTA_BUILD_CLI=OFF \
+            -DHES_DELTA_BUILD_TESTS=OFF
+          cmake --build build/ci-slim --parallel
+          ls -lh build/ci-slim/libHesDelta.so*
+          LEAKED=$(nm -D --defined-only build/ci-slim/libHesDelta.so | awk '{print $3}' | grep -E '^(hpatch_|hdiff_|TDirPatcher_|ZSTD_|FSE_|HUF_|XXH|divsufsort|Lzma|LzFind|MtCoder|CpuArch)' || true)
+          if [ -n "${LEAKED}" ]; then
+            echo "ERROR: Leaked third-party symbols detected:"
+            echo "${LEAKED}"
+            exit 1
+          fi
+          echo "PASS: 0 third-party symbols leaked in slim libHesDelta.so!"
+
+      - name: Clang ASan + UBSan Full Stress & Fuzz Suite
+        if: matrix.mode == 'asan-ubsan'
+        working-directory: HesDelta
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build/ci-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_SHARED_LIBS=ON \
+            -DHES_DELTA_WITH_PATCH=ON \
+            -DHES_DELTA_WITH_DIFF=ON \
+            -DHES_DELTA_WITH_DIR_DIFF=ON \
+            -DHES_DELTA_WITH_ZSTD=ON \
+            -DHES_DELTA_WITH_LZMA2=ON \
+            -DHES_DELTA_BUILD_CLI=ON \
+            -DHES_DELTA_BUILD_TESTS=ON \
+            -DHES_DELTA_ENABLE_SANITIZERS=ON
+          cmake --build build/ci-asan --parallel
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build/ci-asan --output-on-failure --timeout 180
+
+  macos-clang:
+    name: macOS AppleClang (${{ matrix.mode }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ full-shared, client-patch-only ]
+
+    steps:
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Checkout HesDelta
+        uses: actions/checkout@v4
+        with:
+          path: HesDelta
+
+      - name: Checkout sibling HesSecurity (SSH key)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          ssh-key: ${{ secrets.HES_SECURITY_SSH_KEY }}
+
+      - name: Checkout sibling HesSecurity (Token)
+        if: ${{ secrets.HES_SECURITY_SSH_KEY == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: HesWidgetsGallery/HesSecurity
+          path: HesSecurity
+          submodules: recursive
+          token: ${{ secrets.HES_SECURITY_TOKEN || github.token }}
+
+      - name: Build, Test & Symbol Hygiene (full-shared)
+        if: matrix.mode == 'full-shared'
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-full -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_SHARED_LIBS=ON \
+            -DHES_DELTA_WITH_PATCH=ON \
+            -DHES_DELTA_WITH_DIFF=ON \
+            -DHES_DELTA_WITH_DIR_DIFF=ON \
+            -DHES_DELTA_WITH_ZSTD=ON \
+            -DHES_DELTA_WITH_LZMA2=ON \
+            -DHES_DELTA_BUILD_CLI=ON \
+            -DHES_DELTA_BUILD_TESTS=ON
+          cmake --build build/ci-full --parallel
+          ctest --test-dir build/ci-full --output-on-failure
+
+          LEAKED=$(nm -gU build/ci-full/libHesDelta.dylib | awk '{print $3}' | grep -E '^_?(hpatch_|hdiff_|TDirPatcher_|ZSTD_|FSE_|HUF_|XXH|divsufsort|Lzma|LzFind|MtCoder|CpuArch)' || true)
+          if [ -n "${LEAKED}" ]; then
+            echo "ERROR: Leaked third-party symbols detected in libHesDelta.dylib:"
+            echo "${LEAKED}"
+            exit 1
+          fi
+          echo "PASS: 0 third-party symbols leaked in libHesDelta.dylib!"
+
+      - name: Build & Symbol Hygiene (client-patch-only)
+        if: matrix.mode == 'client-patch-only'
+        working-directory: HesDelta
+        run: |
+          cmake -S . -B build/ci-slim -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_SHARED_LIBS=ON \
+            -DHES_DELTA_WITH_PATCH=ON \
+            -DHES_DELTA_WITH_DIFF=OFF \
+            -DHES_DELTA_WITH_DIR_DIFF=ON \
+            -DHES_DELTA_WITH_ZSTD=ON \
+            -DHES_DELTA_WITH_LZMA2=OFF \
+            -DHES_DELTA_BUILD_CLI=OFF \
+            -DHES_DELTA_BUILD_TESTS=OFF
+          cmake --build build/ci-slim --parallel
+          ls -lh build/ci-slim/libHesDelta*.dylib
+          LEAKED=$(nm -gU build/ci-slim/libHesDelta.dylib | awk '{print $3}' | grep -E '^_?(hpatch_|hdiff_|TDirPatcher_|ZSTD_|FSE_|HUF_|XXH|divsufsort|Lzma|LzFind|MtCoder|CpuArch)' || true)
+          if [ -n "${LEAKED}" ]; then
+            echo "ERROR: Leaked third-party symbols detected in slim libHesDelta.dylib:"
+            echo "${LEAKED}"
+            exit 1
+          fi
+          echo "PASS: 0 third-party symbols leaked in slim libHesDelta.dylib!"

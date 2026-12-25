@@ -19,7 +19,14 @@
 - **Location**: `third_party/zstd/`
 - **Full License Text**: [third_party/zstd/LICENSE](third_party/zstd/LICENSE)
 
-## 3. Runtime / Build-Time Dependencies (External)
+## 3. LZMA SDK (Optional, `HES_DELTA_WITH_LZMA2=ON`)
+
+- **Upstream**: https://github.com/sisong/lzma (7-Zip / Igor Pavlov LZMA SDK)
+- **License**: Public Domain
+- **Location**: `third_party/lzma/`
+- **Full License Text**: [third_party/lzma/LICENSE](third_party/lzma/LICENSE)
+
+## 4. Runtime / Build-Time Dependencies (External)
 
 - **HesSecurity** (`Hes::Security` — `Hash` component, sibling HesOrg library)
 - **GoogleTest** (BSD-3-Clause, test targets only when `HES_DELTA_BUILD_TESTS=ON`)

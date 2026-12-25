@@ -25,6 +25,7 @@ enum class PatchFormat : std::uint8_t
 [[nodiscard]] HES_DELTA_API Result<PatchFormat> parsePatchFormat(std::string_view text) noexcept;
 [[nodiscard]] HES_DELTA_API bool                isDirectoryFormat(PatchFormat format) noexcept;
 [[nodiscard]] HES_DELTA_API bool                usesZstd(PatchFormat format) noexcept;
+[[nodiscard]] HES_DELTA_API bool                usesLzma2(PatchFormat format) noexcept;
 
 struct PatchInfo
 {

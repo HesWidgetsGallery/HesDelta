@@ -68,7 +68,7 @@ void printUsage()
         << "hes-delta v" << Hes::Delta::versionString() << " (HesOrg Binary & Directory Delta Engine)\n\n"
         << "Usage:\n"
         << "  hes-delta diff      --old <path> --new <path> --out <file.hdiff>\n"
-        << "                      [--format hdiff-dir-zstd|hdiff-dir-raw|hdiff-file-zstd|hdiff-file-raw]\n"
+        << "                      [--format hdiff-dir-zstd|hdiff-dir-raw|hdiff-dir-lzma2|hdiff-file-zstd|hdiff-file-raw|hdiff-file-lzma2]\n"
         << "                      [--level 1..19] [--threads N] [--stream] [--exclude <prefix>...] [--json]\n"
         << "  hes-delta patch     --old <path> --patch <file.hdiff> --out <emptyDirOrNewFile>\n"
         << "                      [--expected-format <fmt>] [--expected-patch-sha256 <hex>]\n"

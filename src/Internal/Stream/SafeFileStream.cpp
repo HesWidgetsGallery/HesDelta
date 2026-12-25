@@ -3,6 +3,13 @@
 #include <algorithm>
 #include <cstring>
 
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace Hes::Delta::Internal
 {
 namespace
@@ -79,7 +86,8 @@ bool isSymlinkOrReparsePoint(const std::filesystem::path& p) noexcept
     std::error_code ec;
     if (std::filesystem::is_symlink(p, ec)) return true;
 #ifdef _WIN32
-    const DWORD attrs = GetFileAttributesW(p.c_str());
+    const std::wstring lp = toWinLongPathW(p);
+    const DWORD attrs = GetFileAttributesW(lp.c_str());
     if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
     {
         return true;
@@ -142,24 +150,30 @@ Result<void> ReadOnlyFileStream::open(
         m_handle            = h;
         m_stream.streamSize = static_cast<hpatch_StreamPos_t>(sz.QuadPart);
 #else
-        std::FILE* fp = std::fopen(filePath.c_str(), "rb");
-        if (fp == nullptr)
+        int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+#ifdef O_CLOEXEC
+        flags |= O_CLOEXEC;
+#endif
+        const int fd = ::open(filePath.c_str(), flags);
+        if (fd < 0)
         {
-            return std::unexpected(makeError(ErrorCode::IoError, "Failed to open input file for reading"));
+            if (errno == ELOOP)
+            {
+                return std::unexpected(makeError(ErrorCode::SymlinkNotAllowed, "Refusing to open symlink"));
+            }
+            return std::unexpected(makeError(ErrorCode::IoError, "open(read) failed, errno=" + std::to_string(errno)));
         }
-        if (std::fseek(fp, 0, SEEK_END) != 0)
+        struct stat st{};
+        if (::fstat(fd, &st) != 0 || st.st_size < 0)
         {
-            std::fclose(fp);
-            return std::unexpected(makeError(ErrorCode::IoError, "fseek failed"));
+            ::close(fd);
+            return std::unexpected(makeError(ErrorCode::IoError, "fstat failed"));
         }
-        const long sz = std::ftell(fp);
-        if (sz < 0)
-        {
-            std::fclose(fp);
-            return std::unexpected(makeError(ErrorCode::IoError, "ftell failed"));
-        }
-        m_file              = fp;
-        m_stream.streamSize = static_cast<hpatch_StreamPos_t>(sz);
+        m_fd                = fd;
+        m_stream.streamSize = static_cast<hpatch_StreamPos_t>(st.st_size);
 #endif
         m_stream.streamImport = this;
         m_stream.read         = &ReadOnlyFileStream::readCallback;
@@ -180,10 +194,10 @@ void ReadOnlyFileStream::close() noexcept
         m_handle = INVALID_HANDLE_VALUE;
     }
 #else
-    if (m_file != nullptr)
+    if (m_fd >= 0)
     {
-        std::fclose(m_file);
-        m_file = nullptr;
+        ::close(m_fd);
+        m_fd = -1;
     }
 #endif
     m_stream = {};
@@ -234,11 +248,23 @@ hpatch_BOOL ReadOnlyFileStream::readCallback(
     }
     return hpatch_TRUE;
 #else
-    if (std::fseek(self->m_file, static_cast<long>(readFromPos), SEEK_SET) != 0)
+    std::size_t offset = 0;
+    while (offset < len)
     {
-        return hpatch_FALSE;
+        const ssize_t n = ::pread(
+            self->m_fd,
+            out_data + offset,
+            len - offset,
+            static_cast<off_t>(readFromPos + offset));
+        if (n < 0)
+        {
+            if (errno == EINTR) continue;
+            return hpatch_FALSE;
+        }
+        if (n == 0) return hpatch_FALSE;
+        offset += static_cast<std::size_t>(n);
     }
-    return (std::fread(out_data, 1, len, self->m_file) == len) ? hpatch_TRUE : hpatch_FALSE;
+    return hpatch_TRUE;
 #endif
 }
 
@@ -295,12 +321,19 @@ Result<void> GuardedOutputFileStream::open(
         }
         m_handle = h;
 #else
-        std::FILE* fp = std::fopen(filePath.c_str(), "w+b");
-        if (fp == nullptr)
+        int flags = O_RDWR | O_CREAT | O_TRUNC;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+#ifdef O_CLOEXEC
+        flags |= O_CLOEXEC;
+#endif
+        const int fd = ::open(filePath.c_str(), flags, 0644);
+        if (fd < 0)
         {
-            return std::unexpected(makeError(ErrorCode::IoError, "Failed to open output file for writing"));
+            return std::unexpected(makeError(ErrorCode::IoError, "open(write) failed, errno=" + std::to_string(errno)));
         }
-        m_file = fp;
+        m_fd = fd;
 #endif
         m_stream.streamImport = this;
         m_stream.streamSize   = maxWritableBytes;
@@ -329,15 +362,15 @@ Result<void> GuardedOutputFileStream::close() noexcept
         }
     }
 #else
-    if (m_file != nullptr)
+    if (m_fd >= 0)
     {
-        const int fl = std::fflush(m_file);
-        std::fclose(m_file);
-        m_file   = nullptr;
+        const int synced = ::fsync(m_fd);
+        const int closed = ::close(m_fd);
+        m_fd     = -1;
         m_stream = {};
-        if (fl != 0)
+        if (synced != 0 || closed != 0)
         {
-            return std::unexpected(makeError(ErrorCode::IoError, "fflush failed"));
+            return std::unexpected(makeError(ErrorCode::IoError, "fsync/close failed"));
         }
     }
 #endif
@@ -386,11 +419,26 @@ hpatch_BOOL GuardedOutputFileStream::writeCallback(
         offset += written;
     }
 #else
-    if (std::fseek(self->m_file, static_cast<long>(writeToPos), SEEK_SET) != 0 ||
-        std::fwrite(data, 1, len, self->m_file) != len)
+    std::size_t offset = 0;
+    while (offset < len)
     {
-        self->m_abortReason = ErrorCode::IoError;
-        return hpatch_FALSE;
+        const ssize_t n = ::pwrite(
+            self->m_fd,
+            data + offset,
+            len - offset,
+            static_cast<off_t>(writeToPos + offset));
+        if (n < 0)
+        {
+            if (errno == EINTR) continue;
+            self->m_abortReason = ErrorCode::IoError;
+            return hpatch_FALSE;
+        }
+        if (n == 0)
+        {
+            self->m_abortReason = ErrorCode::IoError;
+            return hpatch_FALSE;
+        }
+        offset += static_cast<std::size_t>(n);
     }
 #endif
 
@@ -458,11 +506,23 @@ hpatch_BOOL GuardedOutputFileStream::readWritedCallback(
     }
     return hpatch_TRUE;
 #else
-    if (std::fseek(self->m_file, static_cast<long>(readFromPos), SEEK_SET) != 0)
+    std::size_t offset = 0;
+    while (offset < len)
     {
-        return hpatch_FALSE;
+        const ssize_t n = ::pread(
+            self->m_fd,
+            out_data + offset,
+            len - offset,
+            static_cast<off_t>(readFromPos + offset));
+        if (n < 0)
+        {
+            if (errno == EINTR) continue;
+            return hpatch_FALSE;
+        }
+        if (n == 0) return hpatch_FALSE;
+        offset += static_cast<std::size_t>(n);
     }
-    return (std::fread(out_data, 1, len, self->m_file) == len) ? hpatch_TRUE : hpatch_FALSE;
+    return hpatch_TRUE;
 #endif
 }
 

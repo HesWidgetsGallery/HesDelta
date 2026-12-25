@@ -5,6 +5,7 @@
 #include <Hes/Delta/Safety/PathSanitizer.h>
 #include <Hes/Delta/Safety/TreeHasher.h>
 
+#include "Internal/Compression/Lzma2Plugin.h"
 #include "Internal/Compression/ZstdPlugin.h"
 #include "Internal/Stream/SafeFileStream.h"
 
@@ -180,16 +181,16 @@ Result<CreateResult> PatchGenerator::create(
             return std::unexpected(makeError(ErrorCode::Cancelled, "Diff generation cancelled"));
         }
 
-        if (options.format == Format::PatchFormat::HDiffDirLzma2 ||
-            options.format == Format::PatchFormat::HDiffFileLzma2)
-        {
-            return std::unexpected(makeError(ErrorCode::FeatureDisabled, "LZMA2 format is disabled in this HesDelta build"));
-        }
-
         if (Format::usesZstd(options.format))
         {
 #if !HES_DELTA_HAS_ZSTD
             return std::unexpected(makeError(ErrorCode::FeatureDisabled, "Zstd support is disabled in this HesDelta build"));
+#endif
+        }
+        else if (Format::usesLzma2(options.format))
+        {
+#if !HES_DELTA_HAS_LZMA2
+            return std::unexpected(makeError(ErrorCode::FeatureDisabled, "LZMA2 support is disabled in this HesDelta build"));
 #endif
         }
 
@@ -207,11 +208,20 @@ Result<CreateResult> PatchGenerator::create(
 #if HES_DELTA_HAS_ZSTD
         Internal::ZstdCompressPlugin zstdCompress(options.compressionLevel, threadCount);
 #endif
+#if HES_DELTA_HAS_LZMA2
+        Internal::Lzma2CompressPlugin lzma2Compress(options.compressionLevel, threadCount);
+#endif
         const hdiff_TCompress* compressPlugin = nullptr;
         if (Format::usesZstd(options.format))
         {
 #if HES_DELTA_HAS_ZSTD
             compressPlugin = &zstdCompress.plugin;
+#endif
+        }
+        else if (Format::usesLzma2(options.format))
+        {
+#if HES_DELTA_HAS_LZMA2
+            compressPlugin = &lzma2Compress.plugin;
 #endif
         }
 

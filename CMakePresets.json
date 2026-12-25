@@ -20,7 +20,7 @@
         },
         {
             "name": "dev-msvc",
-            "displayName": "HesDelta Dev Full (Patch + Diff + DirDiff + Zstd + CLI + Tests)",
+            "displayName": "HesDelta Dev Full (Patch + Diff + DirDiff + Zstd + LZMA2 + CLI + Tests)",
             "inherits": "msvc-x64-base",
             "binaryDir": "${sourceDir}/build/dev-msvc",
             "cacheVariables": {
@@ -28,13 +28,23 @@
                 "HES_DELTA_WITH_DIFF": "ON",
                 "HES_DELTA_WITH_DIR_DIFF": "ON",
                 "HES_DELTA_WITH_ZSTD": "ON",
+                "HES_DELTA_WITH_LZMA2": "ON",
                 "HES_DELTA_BUILD_CLI": "ON",
                 "HES_DELTA_BUILD_TESTS": "ON"
             }
         },
         {
+            "name": "dev-msvc-asan",
+            "displayName": "HesDelta Dev Full + AddressSanitizer",
+            "inherits": "dev-msvc",
+            "binaryDir": "${sourceDir}/build/dev-msvc-asan",
+            "cacheVariables": {
+                "HES_DELTA_ENABLE_SANITIZERS": "ON"
+            }
+        },
+        {
             "name": "client-patch-only-msvc",
-            "displayName": "HesDelta Slim Client (Patch-Only, Diff OFF, CLI OFF)",
+            "displayName": "HesDelta Slim Client (Patch-Only, Diff OFF, LZMA2 OFF, CLI OFF)",
             "inherits": "msvc-x64-base",
             "binaryDir": "${sourceDir}/build/client-patch-only-msvc",
             "cacheVariables": {
@@ -42,6 +52,7 @@
                 "HES_DELTA_WITH_DIFF": "OFF",
                 "HES_DELTA_WITH_DIR_DIFF": "ON",
                 "HES_DELTA_WITH_ZSTD": "ON",
+                "HES_DELTA_WITH_LZMA2": "OFF",
                 "HES_DELTA_BUILD_CLI": "OFF",
                 "HES_DELTA_BUILD_TESTS": "OFF"
             }
@@ -54,6 +65,11 @@
             "configuration": "RelWithDebInfo"
         },
         {
+            "name": "dev-msvc-asan-relwithdebinfo",
+            "configurePreset": "dev-msvc-asan",
+            "configuration": "RelWithDebInfo"
+        },
+        {
             "name": "client-patch-only-relwithdebinfo",
             "configurePreset": "client-patch-only-msvc",
             "configuration": "RelWithDebInfo"
@@ -63,6 +79,14 @@
         {
             "name": "dev-msvc-relwithdebinfo",
             "configurePreset": "dev-msvc",
+            "configuration": "RelWithDebInfo",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "dev-msvc-asan-relwithdebinfo",
+            "configurePreset": "dev-msvc-asan",
             "configuration": "RelWithDebInfo",
             "output": {
                 "outputOnFailure": true

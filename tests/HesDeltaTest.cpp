@@ -15,6 +15,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <cstdlib>
+#include <sys/wait.h>
 #endif
 
 using namespace Hes::Delta;
@@ -76,12 +79,13 @@ TEST(CoreAndVersionTest, VersionAndFeatureSetHashGate)
 {
     Detail::requireMatchingFeatureSetSymbol();
     EXPECT_EQ(versionMajor(), 0u);
-    EXPECT_EQ(versionMinor(), 2u);
-    EXPECT_EQ(versionString(), "0.2.0");
+    EXPECT_EQ(versionMinor(), 3u);
+    EXPECT_EQ(versionString(), "0.3.0");
     EXPECT_NE(featureSetHash(), 0ull);
     EXPECT_EQ(featureSetHash(), HES_DELTA_FEATURE_SET_HASH);
 
     EXPECT_EQ(toString(PatchFormat::HDiffDirZstd), "hdiff-dir-zstd");
+    EXPECT_EQ(toString(PatchFormat::HDiffDirLzma2), "hdiff-dir-lzma2");
     EXPECT_EQ(toString(PatchFormat::HDiffFileRaw), "hdiff-file-raw");
     auto parsed = parsePatchFormat("hdiff-dir-zstd");
     ASSERT_TRUE(parsed.has_value());
@@ -91,7 +95,7 @@ TEST(CoreAndVersionTest, VersionAndFeatureSetHashGate)
 
 TEST(PathSanitizerTest, BlocksTraversalReservedNamesAdsAndCaseCollisions)
 {
-    const std::filesystem::path root = "C:/SafeRoot";
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "hes_delta_safe_root";
 
     auto ok = PathSanitizer::resolveSafeChildPath(root, "bin/App.exe");
     ASSERT_TRUE(ok.has_value());
@@ -525,7 +529,7 @@ TEST(DirectoryDeltaTest, BoundedOpenFileHandlesAcrossManyFiles)
 }
 #endif
 
-#if defined(_WIN32) && defined(HES_DELTA_CLI_EXE_PATH)
+#if defined(HES_DELTA_CLI_EXE_PATH)
 TEST(HesDeltaCliTest, SubcommandsAndStructuredExitCodes)
 {
     ScopedTempDir tmp;
@@ -537,8 +541,12 @@ TEST(HesDeltaCliTest, SubcommandsAndStructuredExitCodes)
     writeBytes(oldDir / "App.exe", makeRealisticBinary(64u * 1024u, 9));
     writeBytes(newDir / "App.exe", makeRealisticBinary(64u * 1024u, 10));
 
-    auto runCli = [&](const std::wstring& args) -> DWORD {
-        std::wstring cmd = L"\"" + std::filesystem::path(HES_DELTA_CLI_EXE_PATH).wstring() + L"\" " + args;
+    auto runCli = [&](const std::string& args) -> int {
+#ifdef _WIN32
+        std::wstring wExe  = std::filesystem::path(HES_DELTA_CLI_EXE_PATH).wstring();
+        std::wstring wArgs = std::filesystem::path(std::u8string_view(
+            reinterpret_cast<const char8_t*>(args.data()), args.size())).wstring();
+        std::wstring cmd = L"\"" + wExe + L"\" " + wArgs;
         STARTUPINFOW        si{};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
@@ -549,19 +557,30 @@ TEST(HesDeltaCliTest, SubcommandsAndStructuredExitCodes)
         GetExitCodeProcess(pi.hProcess, &ec);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
-        return ec;
+        return static_cast<int>(ec);
+#else
+        const std::string cmd = "\"" + std::string(HES_DELTA_CLI_EXE_PATH) + "\" " + args + " >/dev/null 2>&1";
+        const int rc = std::system(cmd.c_str());
+        if (rc == -1) return 9999;
+        return WIFEXITED(rc) ? WEXITSTATUS(rc) : 9998;
+#endif
     };
 
-    EXPECT_EQ(runCli(L"tree-hash --dir \"" + oldDir.wstring() + L"\" --json"), 0u);
-    EXPECT_EQ(runCli(L"diff --old \"" + oldDir.wstring() + L"\" --new \"" + newDir.wstring() + L"\" --out \"" + patchFile.wstring() + L"\" --format hdiff-dir-zstd --json"), 0u);
-    EXPECT_EQ(runCli(L"inspect --patch \"" + patchFile.wstring() + L"\" --json"), 0u);
-    EXPECT_EQ(runCli(L"patch --old \"" + oldDir.wstring() + L"\" --patch \"" + patchFile.wstring() + L"\" --out \"" + outDir.wstring() + L"\" --json"), 0u);
+    auto u8 = [](const std::filesystem::path& p) {
+        const auto s = p.u8string();
+        return std::string(reinterpret_cast<const char*>(s.data()), s.size());
+    };
+
+    EXPECT_EQ(runCli("tree-hash --dir \"" + u8(oldDir) + "\" --json"), 0);
+    EXPECT_EQ(runCli("diff --old \"" + u8(oldDir) + "\" --new \"" + u8(newDir) + "\" --out \"" + u8(patchFile) + "\" --format hdiff-dir-zstd --json"), 0);
+    EXPECT_EQ(runCli("inspect --patch \"" + u8(patchFile) + "\" --json"), 0);
+    EXPECT_EQ(runCli("patch --old \"" + u8(oldDir) + "\" --patch \"" + u8(patchFile) + "\" --out \"" + u8(outDir) + "\" --json"), 0);
 
     // Exit code 2: Usage error
-    EXPECT_EQ(runCli(L"unknown-cmd"), 2u);
+    EXPECT_EQ(runCli("unknown-cmd"), 2);
     // Exit code 3: InputMismatch (wrong base hash)
-    EXPECT_EQ(runCli(L"patch --old \"" + oldDir.wstring() + L"\" --patch \"" + patchFile.wstring() + L"\" --out \"" + (tmp.path / "bad_base").wstring() + L"\" --expected-base-hash " + std::wstring(64, L'0')), 3u);
+    EXPECT_EQ(runCli("patch --old \"" + u8(oldDir) + "\" --patch \"" + u8(patchFile) + "\" --out \"" + u8(tmp.path / "bad_base") + "\" --expected-base-hash " + std::string(64, '0')), 3);
     // Exit code 4: SecurityViolation (max-output-bytes bomb limit)
-    EXPECT_EQ(runCli(L"inspect --patch \"" + patchFile.wstring() + L"\" --max-output-bytes 16"), 4u);
+    EXPECT_EQ(runCli("inspect --patch \"" + u8(patchFile) + "\" --max-output-bytes 16"), 4);
 }
 #endif

@@ -12,7 +12,7 @@ option(HES_DELTA_WITH_PATCH    "Enable PatchInspector and PatchApplier (client d
 option(HES_DELTA_WITH_DIFF     "Enable PatchGenerator (CI/release encode runtime)"              OFF)
 option(HES_DELTA_WITH_DIR_DIFF "Enable directory-level diff/patch (dir_diff / dir_patch)"       ON)
 option(HES_DELTA_WITH_ZSTD     "Enable embedded hidden-visibility Zstandard compression plugin" ON)
-option(HES_DELTA_WITH_LZMA2    "Enable optional LZMA2 compression plugin (v0.3 reserved)"       OFF)
+option(HES_DELTA_WITH_LZMA2    "Enable optional embedded hidden-visibility LZMA2 compression plugin" OFF)
 
 # --- Auxiliary options ---
 option(HES_DELTA_BUILD_CLI         "Build standalone hes-delta offline CLI"                     OFF)
@@ -21,10 +21,6 @@ option(HES_DELTA_ENABLE_SANITIZERS "Enable ASan/UBSan where supported"          
 option(HES_DELTA_INSTALL           "Generate CMake install and package config rules"            ${_hes_delta_is_top_level})
 
 # --- Configure-time dependency validation (Docs/07 §2) ---
-if(HES_DELTA_WITH_LZMA2)
-    message(FATAL_ERROR "HesDelta: HES_DELTA_WITH_LZMA2 is reserved for v0.3.0; keep OFF in v0.2.x.")
-endif()
-
 if(HES_DELTA_WITH_DIR_DIFF AND NOT (HES_DELTA_WITH_PATCH OR HES_DELTA_WITH_DIFF))
     message(FATAL_ERROR "HesDelta: HES_DELTA_WITH_DIR_DIFF=ON requires HES_DELTA_WITH_PATCH=ON or HES_DELTA_WITH_DIFF=ON.")
 endif()

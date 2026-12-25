@@ -5,6 +5,24 @@ All notable changes to **HesDelta** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- **Optional Hidden-Visibility LZMA2 Compression Plugin (`HES_DELTA_WITH_LZMA2`)**:
+  - Vendored trimmed official **LZMA SDK** (`third_party/lzma/C/`, Public Domain) compiled as hidden-visibility `hes_delta_lzma_obj` with **0 exported third-party symbols**.
+  - Read/write trimmed just like Zstd: patch-only builds omit `Lzma2Enc`/`LzmaEnc`/`LzFind`/`MtCoder`/`Threads` and only compile `CpuArch.c`, `LzmaDec.c`, and `Lzma2Dec.c`.
+  - Implemented per-session `Lzma2DecompressPlugin` and `Lzma2CompressPlugin` (`src/Internal/Compression/Lzma2Plugin.h/.cpp`) with strict pre-allocation **LZMA2 dictionary-size bomb guard** (rejects malicious `propByte` values requesting dictionaries exceeding `maxCacheMemoryBytes`, e.g., 4 GiB `propByte=40`, before allocating dictionary memory).
+  - Enabled full directory & single-file support for `hdiff-dir-lzma2` and `hdiff-file-lzma2` across `PatchInspector`, `PatchApplier`, `PatchGenerator`, `hes-delta` CLI, and `Format::usesLzma2()`.
+- **Public Header Hygiene, Fuzz, Stress & Sanitizer Verification**:
+  - Added `PublicHeaderPurityTest.cpp` compile-time gate asserting `<Hes/Delta/Delta.h>` leaks zero Windows, HDiffPatch, Zstd, LZMA, Qt, or Boost macros.
+  - Added `HesDeltaStressAndLzma2Test.cpp` covering LZMA2 directory & single-file round-trips, 4 GiB LZMA2 dictionary bomb rejection, a 240-case deterministic corpus mutation fuzz campaign across directory & single-file formats, 12 MiB multi-file patching under a strict 4 MiB cache cap + concurrent mid-stream cancellation, and >270-char deep nested paths (**14/14 CTest passing**).
+  - Verified **strict whitelist DLL export hygiene** (`dumpbin /EXPORTS`): 100% of exported symbols belong exclusively to `Hes::Delta` + `hes_delta_abi_features_0x*` (38 exports full, 35 exports slim patch-only, 0 unauthorized symbols).
+  - Added `dev-msvc-asan` preset, propagated ASan instrumentation cleanly across all embedded object libraries and GoogleTest, and added automatic compiler-matched `clang_rt.asan_dynamic-x86_64.dll` staging (**14/14 passing under live MSVC ASan**).
+- **Cross-Platform POSIX I/O Hardening & GitHub Actions CI (`.github/workflows/ci.yml`)**:
+  - Upgraded POSIX `ReadOnlyFileStream` and `GuardedOutputFileStream` to 64-bit positioned `open(O_NOFOLLOW|O_CLOEXEC)` / `fstat` / `pread` / `pwrite` / `fsync` (eliminating seek-cursor races and 32-bit `long` limits on Linux/macOS) and enabled `\\?\` long-path support in `isSymlinkOrReparsePoint` on Windows.
+  - Added multi-platform GitHub Actions CI matrix across **Windows MSVC** (full shared, slim patch-only, static, ASan), **Linux Ubuntu 24.04** (GCC 14 full shared + `cmake --install` + downstream `find_package` consumer test, GCC 14 slim patch-only, Clang 18 ASan+UBSan), and **macOS 15 AppleClang** (full shared + slim patch-only), including per-OS exported symbol hygiene checks.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
