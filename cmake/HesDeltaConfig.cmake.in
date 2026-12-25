@@ -1,0 +1,35 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(HesSecurity CONFIG REQUIRED COMPONENTS Hash)
+
+set(HES_DELTA_HAS_PATCH    @HES_DELTA_HAS_PATCH@)
+set(HES_DELTA_HAS_DIFF     @HES_DELTA_HAS_DIFF@)
+set(HES_DELTA_HAS_DIR_DIFF @HES_DELTA_HAS_DIR_DIFF@)
+set(HES_DELTA_HAS_ZSTD     @HES_DELTA_HAS_ZSTD@)
+set(HES_DELTA_HAS_LZMA2    @HES_DELTA_HAS_LZMA2@)
+set(HES_DELTA_FEATURE_SET_HASH "@HES_DELTA_FEATURE_SET_HASH@")
+
+set(_hes_delta_known_components Patch Diff DirDiff Zstd Lzma2)
+set(_hes_delta_Patch_FOUND    ${HES_DELTA_HAS_PATCH})
+set(_hes_delta_Diff_FOUND     ${HES_DELTA_HAS_DIFF})
+set(_hes_delta_DirDiff_FOUND  ${HES_DELTA_HAS_DIR_DIFF})
+set(_hes_delta_Zstd_FOUND     ${HES_DELTA_HAS_ZSTD})
+set(_hes_delta_Lzma2_FOUND    ${HES_DELTA_HAS_LZMA2})
+
+foreach(_comp IN LISTS HesDelta_FIND_COMPONENTS)
+    list(FIND _hes_delta_known_components "${_comp}" _idx)
+    if(_idx EQUAL -1)
+        set(HesDelta_FOUND FALSE)
+        set(HesDelta_NOT_FOUND_MESSAGE "Unknown HesDelta component '${_comp}'")
+    else()
+        set(HesDelta_${_comp}_FOUND ${_hes_delta_${_comp}_FOUND})
+        if(HesDelta_FIND_REQUIRED_${_comp} AND NOT HesDelta_${_comp}_FOUND)
+            set(HesDelta_FOUND FALSE)
+            set(HesDelta_NOT_FOUND_MESSAGE "Required HesDelta component '${_comp}' was disabled at build time.")
+        endif()
+    endif()
+endforeach()
+
+include("${CMAKE_CURRENT_LIST_DIR}/HesDeltaTargets.cmake")
+check_required_components(HesDelta)

@@ -1,0 +1,13 @@
+build/
+out/
+.vs/
+.cache/
+CMakeUserPresets.json
+*.user
+*.suo
+*.pdb
+*.ilk
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,17 @@
+#pragma once
+
+#define HES_DELTA_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define HES_DELTA_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define HES_DELTA_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define HES_DELTA_VERSION_STRING "@PROJECT_VERSION@"
+
+#cmakedefine01 HES_DELTA_HAS_PATCH
+#cmakedefine01 HES_DELTA_HAS_DIFF
+#cmakedefine01 HES_DELTA_HAS_DIR_DIFF
+#cmakedefine01 HES_DELTA_HAS_ZSTD
+#cmakedefine01 HES_DELTA_HAS_LZMA2
+
+// Deterministic 64-bit hash of the exact HES_DELTA_WITH_* feature set.
+// Used for both link-time symbol gating and runtime mismatch detection.
+#define HES_DELTA_FEATURE_SET_HASH   0x@HES_DELTA_FEATURE_SET_HASH@ULL
+#define HES_DELTA_FEATURE_SET_SYMBOL hes_delta_abi_features_0x@HES_DELTA_FEATURE_SET_HASH@

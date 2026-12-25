@@ -1,0 +1,72 @@
+{
+    "version": 8,
+    "configurePresets": [
+        {
+            "name": "msvc-x64-base",
+            "hidden": true,
+            "generator": "Visual Studio 18 2026",
+            "toolset": "host=x64",
+            "architecture": "x64",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "cacheVariables": {
+                "CMAKE_CXX_STANDARD": "23",
+                "CMAKE_CONFIGURATION_TYPES": "RelWithDebInfo;Release",
+                "BUILD_SHARED_LIBS": "ON"
+            }
+        },
+        {
+            "name": "dev-msvc",
+            "displayName": "HesDelta Dev Full (Patch + Diff + DirDiff + Zstd + CLI + Tests)",
+            "inherits": "msvc-x64-base",
+            "binaryDir": "${sourceDir}/build/dev-msvc",
+            "cacheVariables": {
+                "HES_DELTA_WITH_PATCH": "ON",
+                "HES_DELTA_WITH_DIFF": "ON",
+                "HES_DELTA_WITH_DIR_DIFF": "ON",
+                "HES_DELTA_WITH_ZSTD": "ON",
+                "HES_DELTA_BUILD_CLI": "ON",
+                "HES_DELTA_BUILD_TESTS": "ON"
+            }
+        },
+        {
+            "name": "client-patch-only-msvc",
+            "displayName": "HesDelta Slim Client (Patch-Only, Diff OFF, CLI OFF)",
+            "inherits": "msvc-x64-base",
+            "binaryDir": "${sourceDir}/build/client-patch-only-msvc",
+            "cacheVariables": {
+                "HES_DELTA_WITH_PATCH": "ON",
+                "HES_DELTA_WITH_DIFF": "OFF",
+                "HES_DELTA_WITH_DIR_DIFF": "ON",
+                "HES_DELTA_WITH_ZSTD": "ON",
+                "HES_DELTA_BUILD_CLI": "OFF",
+                "HES_DELTA_BUILD_TESTS": "OFF"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "dev-msvc-relwithdebinfo",
+            "configurePreset": "dev-msvc",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "client-patch-only-relwithdebinfo",
+            "configurePreset": "client-patch-only-msvc",
+            "configuration": "RelWithDebInfo"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "dev-msvc-relwithdebinfo",
+            "configurePreset": "dev-msvc",
+            "configuration": "RelWithDebInfo",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}
