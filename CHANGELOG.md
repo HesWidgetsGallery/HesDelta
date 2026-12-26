@@ -5,6 +5,12 @@ All notable changes to **HesDelta** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`PatchInspector::validateLimits` Expansion-Ratio Guard (`a996f73`)**: Computed `maxExpansionRatio` against net output growth `(expectedNewTotalBytes - expectedOldTotalBytes) / patchFileSizeBytes` instead of total output size `expectedNewTotalBytes / patchFileSizeBytes`. Bytes copied verbatim from the existing base tree do not expand out of the patch payload, eliminating false-positive `ResourceLimitExceeded` / `ArchiveBombDetected` rejections on legitimate `>= 1 MiB` binary deltas for large (~500 MiB) applications while preserving true zip/patch-bomb protection.
+
 ## [1.0.0] - 2026-12-25
 
 First stable production release of **HesDelta**, freezing the **same-toolchain C++23 ABI (`SOVERSION = 1`)** after passing all quality gates and full 3-OS GitHub Actions CI verification (**Windows MSVC**, **Linux GCC 14**, **macOS 15 AppleClang**).
