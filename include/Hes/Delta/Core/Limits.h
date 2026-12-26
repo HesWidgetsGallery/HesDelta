@@ -16,7 +16,7 @@ struct ResourceLimits
     std::uint64_t maxDirCount{50000u};
     std::size_t   maxPathDepth{64u};
     std::size_t   maxPathBytes{1024u};
-    std::uint32_t maxExpansionRatio{256u};                                 // 0 = disabled; enforced when patch >= 1 MiB
+    std::uint32_t maxExpansionRatio{256u};                                 // 0 = disabled; enforced on net growth (new - old) when patch >= 1 MiB
     std::size_t   maxCacheMemoryBytes{64u * 1024u * 1024u};                // 64 MiB default (clamped 4..512 MiB)
     std::size_t   maxOpenFileHandles{32u};                                 // Bounded OS FD limit (clamped 8..128)
 };

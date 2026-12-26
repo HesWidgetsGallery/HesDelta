@@ -46,7 +46,7 @@
 | `maxFileCount` | `200,000` | 目录补丁中允许的最大文件条目数 |
 | `maxDirCount` | `50,000` | 目录补丁中允许的最大目录条目数 |
 | `maxPathDepth` | `64` | 相对路径最大目录层级 |
-| `maxExpansionRatio` | `256`（`0` 表示不限制） | 当 `patchFileSizeBytes >= 1 MiB` 且 `outputTotalBytes / patchFileSizeBytes > maxExpansionRatio` 时触发炸弹保护 |
+| `maxExpansionRatio` | `256`（`0` 表示不限制） | 当 `patchFileSizeBytes >= 1 MiB` 且净增长 `(expectedNewTotalBytes - expectedOldTotalBytes) / patchFileSizeBytes > maxExpansionRatio` 时触发炸弹保护 |
 | `maxCacheMemoryBytes` | `64 MiB` | 流式补丁应用允许使用的最大堆缓存预算（硬封顶，范围 `4 MiB ~ 512 MiB`） |
 
 ---

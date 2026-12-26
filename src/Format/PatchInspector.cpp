@@ -55,7 +55,14 @@ Result<void> validateLimits(const PatchInfo& info, const Core::ResourceLimits& l
     constexpr std::uint64_t kOneMiB = 1024ull * 1024ull;
     if (limits.maxExpansionRatio > 0 && info.patchFileSizeBytes >= kOneMiB)
     {
-        const std::uint64_t ratio = info.expectedNewTotalBytes / info.patchFileSizeBytes;
+        // Bytes copied verbatim from oldData do not expand out of the patch payload itself;
+        // enforce maxExpansionRatio against net output growth above expectedOldTotalBytes so
+        // legitimate ~1 MiB binary deltas on large (e.g. 500 MiB) apps are never false-positived.
+        const std::uint64_t netExpansionBytes =
+            (info.expectedNewTotalBytes > info.expectedOldTotalBytes)
+                ? (info.expectedNewTotalBytes - info.expectedOldTotalBytes)
+                : 0u;
+        const std::uint64_t ratio = netExpansionBytes / info.patchFileSizeBytes;
         if (ratio > limits.maxExpansionRatio)
         {
             return std::unexpected(makeError(ErrorCode::ResourceLimitExceeded, "Patch expansion ratio exceeds maxExpansionRatio bomb guard"));
